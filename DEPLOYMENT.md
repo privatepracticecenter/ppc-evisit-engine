@@ -51,9 +51,22 @@ These six domains are different from `prescriber-engine`'s six domains. The Work
 | `card.privatepracticecenter.com/*` | `ppc-hub` |
 | `card.privatepracticecenter.com/api/onboarding` | `ppc-hub` |
 
-Both `card.*` hostnames are attached to `ppc-hub` as custom domains and also have route entries. However, each also has a broader `/api/*` route to `ppc-api`; the exact `/api/onboarding` route to `ppc-hub` is therefore not safe to remove as redundant without confirming route precedence and intended dispatch.
+Both `card.*` hostnames are attached to `ppc-hub` as custom domains and also have route entries. Each also has a broader `/api/*` route to `ppc-api`. Cloudflare evaluates the more-specific `/api/onboarding` pattern first, so that route is a load-bearing carve-out to `ppc-hub`, not a redundant duplicate. The `/*` route to `ppc-hub` is also present on both card hosts.
 
-The zones also contain routes to other Workers, including `card.*.centroprivado.com/*` to `card-templates`, `card.* /api/*` and `directory.privatepracticecenter.com/api/*` to `ppc-api`, and separate `request` and `connect` routes. The two `centroprivado.com` custom domains `desk.centroprivado.com` and `directory.centroprivado.com` have no discovered matching route; their `privatepracticecenter.com` counterparts do. This is asymmetric but not by itself evidence of a fault.
+The other six route entries in the same two zones are:
+
+| Route pattern | Worker |
+| --- | --- |
+| `*.centroprivado.com/*` | `card-templates` |
+| `card.centroprivado.com/api/*` | `ppc-api` |
+| `card.privatepracticecenter.com/api/*` | `ppc-api` |
+| `directory.privatepracticecenter.com/api/*` | `ppc-api` |
+| `request.privatepracticecenter.com/*` | `request-engine` |
+| `connect.privatepracticecenter.com/*` | `connect-engine` |
+
+The `*.centroprivado.com/*` route matches `desk.centroprivado.com` and `directory.centroprivado.com`, despite both being attached to `ppc-hub` as custom domains. The `card-templates` Worker code downloaded from Cloudflare calls `fetch(request)` for the request; it then may decorate HTML GET/HEAD responses using `HTMLRewriter`. Cloudflare treats a Worker on a Custom Domain as an origin and allows a matching route Worker to fetch that origin. Therefore these requests are forwarded through `card-templates` to the `ppc-hub` custom-domain origin, rather than bypassing `card-templates`. The pass-through path is verified in deployed code; whether every origin request succeeds is not established.
+
+By contrast, `desk.privatepracticecenter.com` and `directory.privatepracticecenter.com` have explicit `ppc-hub` routes and no matching wildcard route in that zone. This creates a real routing asymmetry between the two domain suffixes.
 
 ## Recent Traffic Check
 
@@ -64,7 +77,7 @@ Cloudflare account HTTP analytics were queried for 2026-11-12 18:57 UTC through 
 | `card.centroprivado.com` | 194 | 87 / 3 / 53 / 51 |
 | `card.privatepracticecenter.com` | 25,520 | 556 / 130 / 20,018 / 4,816 |
 
-For `/api/onboarding`, the estimate showed 5 requests to `card.centroprivado.com` (1×201, 4×500) and 3 requests to `card.privatepracticecenter.com` (3×500). This shows different traffic volume and response profiles between the hostnames, but does **not** establish that duplicate route/custom-domain attachments caused the difference. Analytics lacks route-selection attribution here; the sample also includes many 404 and 502 responses whose causes are not determined by this query. The API denied access to the response-latency field, so this check compares counts and statuses only.
+For `/api/onboarding`, the estimate showed 5 requests to `card.centroprivado.com` (1×201, 4×500) and 3 requests to `card.privatepracticecenter.com` (3×500). This shows different traffic volume and response profiles between the hostnames, but does **not** establish that route overlaps caused the difference. The wildcard-to-`card-templates` route is a plausible contributor to cross-zone behavior differences; hostname-level analytics cannot attribute requests to a matched route. The sample also includes many 404 and 502 responses whose causes are not determined by this query. The API denied access to the response-latency field, so this check compares counts and statuses only.
 
 The Worker with the six custom domains is not Git-connected. The two separate Workers connected to the `ppc-hub` repository are `prescriberdesk` and `prescriber-works-desk`; a push to that repository does not deploy the `ppc-hub` Worker.
 
