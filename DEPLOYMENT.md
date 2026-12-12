@@ -23,7 +23,7 @@ Keep existing Workers and bindings unchanged until this pipeline question is res
 
 | Worker | Relationship |
 | --- | --- |
-| `prescriber-engine` | **[Verified]** Git build connection points to this repository. **[Verified]** Serves six production custom domains. No D1, KV, R2, Queue, or service bindings were discovered in its deployed configuration. |
+| `prescriber-engine` | **[Verified]** Git build connection points to this repository. **[Verified]** Serves six production custom domains and has zero Worker routes in its deployed configuration. No D1, KV, R2, Queue, or service bindings were discovered. |
 | `prescriberdesk` | **[Verified]** Separate live Worker; Git build connection points to `ppc-hub`. Holds a `desk-conversations` D1 binding. **[Verified]** Created via API on 2026-12-10; that binding was in the API deploy payload, not inherited from a repository config. |
 | `prescriber-works-desk` | **[Verified]** Separate live Worker; Git build connection points to `ppc-hub`. No discovered D1 binding; it calls `api.gatewayhook.com` over HTTP. |
 | `ppc-hub` | **[Verified]** Separate live Worker with D1, R2, Queue, and service bindings. Deployed from the API; no Git connection is configured on this Worker. Its six custom domains and card routes are listed below. |
@@ -40,7 +40,33 @@ The deployed Worker currently has six custom domains:
 - `directory.privatepracticecenter.com`
 - `secure.privatepracticecenter.com`
 
-Discovered routes include `card.centroprivado.com/*` and `card.centroprivado.com/api/onboarding`. Route discovery was partial, so this is not a complete route inventory. These six domains are different from `prescriber-engine`'s six domains. This is deployed configuration, not observed traffic.
+These six domains are different from `prescriber-engine`'s six domains. The Worker has six routes across the `centroprivado.com` and `privatepracticecenter.com` zones:
+
+| Route pattern | Worker |
+| --- | --- |
+| `card.centroprivado.com/*` | `ppc-hub` |
+| `card.centroprivado.com/api/onboarding` | `ppc-hub` |
+| `desk.privatepracticecenter.com/*` | `ppc-hub` |
+| `directory.privatepracticecenter.com/*` | `ppc-hub` |
+| `card.privatepracticecenter.com/*` | `ppc-hub` |
+| `card.privatepracticecenter.com/api/onboarding` | `ppc-hub` |
+
+Both `card.*` hostnames are attached to `ppc-hub` as custom domains and also have route entries. However, each also has a broader `/api/*` route to `ppc-api`; the exact `/api/onboarding` route to `ppc-hub` is therefore not safe to remove as redundant without confirming route precedence and intended dispatch.
+
+The zones also contain routes to other Workers, including `card.*.centroprivado.com/*` to `card-templates`, `card.* /api/*` and `directory.privatepracticecenter.com/api/*` to `ppc-api`, and separate `request` and `connect` routes. The two `centroprivado.com` custom domains `desk.centroprivado.com` and `directory.centroprivado.com` have no discovered matching route; their `privatepracticecenter.com` counterparts do. This is asymmetric but not by itself evidence of a fault.
+
+## Recent Traffic Check
+
+Cloudflare account HTTP analytics were queried for 2026-11-12 18:57 UTC through 2026-12-12 18:57 UTC. Counts below are adaptive-sampling estimates, grouped by custom hostname and edge response status; they do not identify which route or custom-domain attachment handled a request.
+
+| Hostname | Estimated requests | Estimated status counts (2xx / 3xx / 4xx / 5xx) |
+| --- | ---: | --- |
+| `card.centroprivado.com` | 194 | 87 / 3 / 53 / 51 |
+| `card.privatepracticecenter.com` | 25,520 | 556 / 130 / 20,018 / 4,816 |
+
+For `/api/onboarding`, the estimate showed 5 requests to `card.centroprivado.com` (1×201, 4×500) and 3 requests to `card.privatepracticecenter.com` (3×500). This shows different traffic volume and response profiles between the hostnames, but does **not** establish that duplicate route/custom-domain attachments caused the difference. Analytics lacks route-selection attribution here; the sample also includes many 404 and 502 responses whose causes are not determined by this query. The API denied access to the response-latency field, so this check compares counts and statuses only.
+
+The Worker with the six custom domains is not Git-connected. The two separate Workers connected to the `ppc-hub` repository are `prescriberdesk` and `prescriber-works-desk`; a push to that repository does not deploy the `ppc-hub` Worker.
 
 ## Deployment Pipeline
 
