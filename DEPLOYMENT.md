@@ -2,123 +2,121 @@
 
 ## Current Status
 
-`ppc-evisit-engine` is a source candidate for the e-visit/intake experience. It does not currently contain a Cloudflare Wrangler configuration and is not verified as the deployed source of an existing prescriber Worker.
+- **[Verified]** `ppc-evisit-engine`, in `privatepracticecenter/ppc-evisit-engine`, is the configured Git build source for the live Worker `prescriber-engine`, branch `main`, with auto-build and previews enabled.
+- **[Verified]** `prescriber-engine` serves six production custom domains across six zones.
+- **[Unverified]** Whether the deployed code matches this repository. The latest deployment recorded in the available configuration came from Quick Editor on 2026-11-26, not Git.
+- **[Verified]** The repository currently contains no Wrangler configuration file.
+- **[Verified]** The configured deploy command is `npx wrangler deploy`.
+- **[Verified]** The pipeline therefore has no repository-provided Wrangler `name` or target configuration and is presumed non-functional until resolved.
 
-Keep existing Workers unchanged until a deployment target and source-to-Worker mapping are explicitly chosen.
+Keep existing Workers and bindings unchanged until this pipeline question is resolved.
 
-Use these status tags throughout this document:
+## Status Tags
 
 - **[Verified]** — confirmed in repository or live configuration.
 - **[Candidate]** — plausible but not yet confirmed.
 - **[Unverified]** — not established by repository or deployment evidence.
 - **[TBD]** — intentionally undecided.
 
-| Worker | Repository relationship |
+## Worker Relationship Map
+
+| Worker | Relationship |
 | --- | --- |
-| `ppc-hub` | Separate live hub Worker with D1, R2, Queue, and service bindings; **[Unverified]** relationship to this repository |
-| `prescriberdesk` | Separate live Worker bound to `desk-conversations`; **[Unverified]** relationship to this repository |
-| `prescriber-works-desk` | Separate live Worker; no discovered bindings in the deployed configuration; **[Unverified]** relationship to this repository |
-| `prescriber-engine` | Separate live Worker serving prescriber custom domains; **[Unverified]** relationship to this repository |
-| `ppc-evisit-engine` | Source candidate for an intake implementation; no Wrangler config or confirmed live Worker mapping |
+| `prescriber-engine` | **[Verified]** Git build source is this repository. **[Verified]** Serves six production custom domains. No D1, KV, R2, Queue, or service bindings were discovered in its deployed configuration. |
+| `prescriberdesk` | **[Verified]** Separate live Worker; Git build source is `ppc-hub`. Holds a `desk-conversations` D1 binding; repository code references to that binding are not confirmed. |
+| `prescriber-works-desk` | **[Verified]** Separate live Worker; Git build source is `ppc-hub`. No discovered D1 binding; it calls `api.gatewayhook.com` over HTTP. |
+| `ppc-hub` | **[Verified]** Separate live Worker with D1, R2, Queue, and service bindings. Deployed from the API; no Git connection is configured. The repository named `ppc-hub` is not its verified source mapping. |
+| `ppc-evisit-engine` | **[Verified]** Configured Git source for `prescriber-engine`. **[Unverified]** Deployed code equivalence. |
 
-## [Candidate] Runtime and Local Setup
+## Deployment Pipeline
 
-The repository is currently a static HTML, JavaScript, Markdown, CSS, and Apps Script collection. No package manifest, build script, or test runner is present.
+The configured build settings are:
 
-- Browser runtime: **[Candidate]** modern browser with JavaScript enabled.
-- Local server: **[Candidate]** Python's built-in HTTP server or another static file server.
-- Package manager: **[TBD]** no package manager is required to inspect the current HTML files.
-- Node.js: **[TBD]** no Node.js build is currently defined.
-- Cloudflare Workers runtime: **[TBD]** the repository is not proven to target Workers.
+- Build command: empty
+- Deploy command: `npx wrangler deploy`
+- Preview deploy command: `npx wrangler preview`
+- Root: `/`
+- Path filters: none
+- Build environment variables: none
+- Build cache: off
+- Trigger: push to `main`
+- Build branches: all commits on `main`
 
-For read-only local inspection, from the repository root:
+This configuration has four important risks:
 
-```sh
-python3 -m http.server 8080
-```
+1. **Missing Worker configuration**
 
-Open `http://localhost:8080/forms/health-intake.html`, `.../legal-intake.html`, or `.../finance-intake.html` as applicable. Do not enter real patient or client data during local testing.
+   `npx wrangler deploy` requires Wrangler configuration containing a Worker `name`. This repository has no `wrangler.jsonc` or `wrangler.toml`, so the next push cannot currently establish a valid target without a repository or pipeline change.
 
-This server only serves the repository files. It does not configure Supabase, Google Vault, Cloudflare bindings, or a deployment target.
+2. **Deprecated preview command**
+
+   `npx wrangler preview` is not a valid preview command in current Wrangler versions. Use `npx wrangler versions upload` as the candidate preview mechanism until the intended Wrangler version and preview flow are confirmed.
+
+3. **Production blast radius**
+
+   `prescriber-engine` serves:
+
+   - `ppc.prescriberworks.com`
+   - `ppc.prescriberdirectory.com`
+   - `ppc.perdiemprescribers.com`
+   - `ppc.secure-prescriberlink.com`
+   - `ppc.prescribersonthego.com`
+   - `ppc.travelingprescribers.com`
+
+   Once Git deployment works, every eligible push to `main` can deploy to all six domains. At present, documentation commits and runtime commits have no path separation.
+
+4. **No Git deployment provenance**
+
+   The Quick Editor deployment was recorded after the current Git connection was configured, but no Git-sourced deployment has been recorded. Do not infer that repository state equals the live Worker state.
 
 ## Configuration Boundaries
 
-The repository contains two external integration endpoints:
+- **D1 / KV / R2 / Queue / service bindings** — **[TBD]** none are declared or referenced in this repository.
+- **Google Apps Script Vault endpoint** — **[Unverified]** an external integration boundary; configure it per environment and never commit real URLs or credentials.
+- **Supabase ledger** — **[TBD]** not verified as part of the deployed Worker; do not infer a database project or binding.
+- **Secrets** — use Wrangler secrets or the dashboard secret store. Never commit credentials, `.dev.vars`, or build output containing secrets.
 
-| Setting | Status | Purpose | Storage guidance |
-| --- | --- | --- | --- |
-| `googleVaultUrl` | **[Unverified]** | Google Apps Script Vault endpoint | Configure outside source control for each environment |
-| `supabaseLedgerUrl` | **[Unverified]** | Supabase operational ledger endpoint | Configure outside source control for each environment |
-| D1 bindings | **[TBD]** | No binding is currently declared or referenced | Do not assume a binding name or database |
-| KV bindings | **[TBD]** | No binding is currently declared or referenced | Do not assume a namespace |
-| R2 bindings | **[TBD]** | No binding is currently declared or referenced | Do not assume a bucket |
-| Queue bindings | **[TBD]** | No binding is currently declared or referenced | Do not assume a queue |
-| Service bindings | **[TBD]** | No binding is currently declared or referenced | Do not assume an existing Worker |
+The repository is a static HTML, JavaScript, Markdown, CSS, and Apps Script collection. It has no package manifest or build script in its tracked files.
 
-The form placeholders currently use:
+## Preparing a Deployment
 
-- `https://script.google.com/macros/d/YOUR_DEPLOYMENT_ID/usercontent`
-- `https://YOUR_SUPABASE_URL/rest/v1/requests`
+Do not change live bindings or the pipeline until the target and source are confirmed.
 
-Replace placeholders only in environment-specific configuration. Do not commit real deployment IDs, Supabase URLs, API keys, access tokens, or credentials.
+1. Confirm that the repository state intended for `prescriber-engine` is deployable and corresponds to the live application.
+2. Add `wrangler.jsonc` or `wrangler.toml` with `"name": "prescriber-engine"` if this repository is intended to deploy that exact Worker.
+3. Decide whether a build command is needed. For static repository assets, an explicit empty build step and Wrangler asset configuration may be sufficient.
+4. Replace the preview command with a valid preview flow supported by the selected Wrangler version.
+5. Add path exclusions for documentation and non-runtime assets before enabling broad `main` deployments.
+6. Deploy or preview on a non-`main` branch or isolated target first.
+7. Declare only bindings and variables referenced by the actual deployed code.
+8. Confirm that the six production custom domains remain unchanged and continue resolving after a successful Git deploy.
 
-If this repository is deployed through Cloudflare Workers, the target Worker should have an explicit `name` and only the bindings it actually uses. No D1, KV, R2, Queue, or service bindings are currently declared here.
+Candidate deployment commands remain **[TBD]** until the Wrangler entry point, asset layout, and version are confirmed. Do not assume `npx wrangler deploy` is valid merely because it is configured.
 
-## Integration Contract Caveat
+## Integration Contract
 
-Before promoting this implementation, reconcile the current payload contracts:
+Before production deployment, reconcile the two payload contracts:
 
 - `engine/route-intake.js` sends `client_name`, `client_email`, `client_dob`, `intake_answers`, and `attestations` at the top level.
-- `workflows/apps-script-vault.gs` currently expects `payload.data` and `payload.vertical`.
+- `workflows/apps-script-vault.gs` expects `payload.data` and `payload.vertical`.
 
-Use one contract across the browser form, router, and Vault endpoint. This is a code-alignment issue, not a Cloudflare binding decision.
-
-## Preparing a New Deployment
-
-This is a future path only. It is not evidence that this repository should replace or modify an existing Worker.
-
-1. Identify the intended Worker name and custom domain.
-2. Reconcile the router and Vault payload contract.
-3. Confirm provenance before adding or changing a Worker.
-4. Add an environment-specific Wrangler configuration with an explicit `name`.
-5. Declare only required bindings and route-specific variables.
-6. Store secrets through the chosen deployment platform's secret mechanism.
-7. Review CORS, authentication, and payload redaction requirements for the chosen endpoint.
-8. Validate a non-production submission end to end.
-9. Review the deployed configuration against the repository configuration before promotion.
-
-Candidate deployment commands must remain **[TBD]** until a build and Wrangler entry point are present. Do not assume `npx wrangler deploy` is valid for the current repository merely because Cloudflare Workers are used elsewhere in the account.
-
-## Supabase and Google Vault Checklist
-
-Do not enable or change live Supabase, Google Vault, D1, R2, Queue, or service bindings solely to satisfy repository documentation.
-
-Before using confidential intake data:
-
-- Confirm the intended data controller and retention period.
-- Restrict Google Vault and Supabase access to authorized identities.
-- Confirm encryption, audit logging, and deletion procedures.
-- Minimize ledger metadata sent to Supabase.
-- Do not place names, DOBs, clinical answers, legal context, or financial context in public logs or Supabase request metadata.
+Use one contract across the browser form, router, and Vault endpoint.
 
 ## Verification
 
-For a prospective deployment, confirm:
-
-- Repository provenance is documented and the target Worker name is intentional.
-- The deployed Worker name matches the Wrangler `name`.
-- Only required domains and routes are active.
-- No live binding is changed unless it is intentional and explicitly approved.
-- Secrets are not present in repository files or build output.
-- Confidential fields reach only the Vault integration.
-- Operational metadata reaches only the ledger integration.
-- The chosen environment accepts an end-to-end test submission.
+- The repository contains a Wrangler configuration with `name: prescriber-engine`.
+- A preview build from a non-`main` branch succeeds.
+- The configured deploy command completes from Git rather than Quick Editor.
+- The deployed code is reviewed before promotion.
+- The six production domains still resolve to `prescriber-engine`.
+- No live binding is changed without an explicit code reference and approval.
+- No secrets appear in repository files or build output.
 
 ## Open Questions
 
-- **[Unverified]** Is `ppc-evisit-engine` the source of any existing live Worker?
-- **[Unverified]** Should it become a standalone Worker, remain an integration source for another application, or serve as a template?
-- **[TBD]** Which build, lint, test, and deployment commands should it use?
-- **[TBD]** Which environment variables or bindings does a production deployment require?
-- **[TBD]** Which Supabase project and Google Workspace Vault deployment are intended for each environment?
-- **[TBD]** Which route and authentication model should protect confidential intake submissions?
+- **[Unverified]** Does this repository contain deployment configuration elsewhere or in an uninspected build source?
+- **[Unverified]** Does the live `prescriber-engine` code match this repository?
+- **[TBD]** Should `prescriber-engine` continue to deploy from Git, Quick Editor, or neither?
+- **[TBD]** Which build, lint, and test commands should the pipeline run?
+- **[TBD]** Which bindings and environment variables does the production deployment require?
+- **[TBD]** Which preview mechanism and Wrangler version are intended?
