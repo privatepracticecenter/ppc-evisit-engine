@@ -1,0 +1,21 @@
+"area: components":
+  - changed-files:
+      - any-glob-to-any-file: "components/**"
+"area: engine":
+  - changed-files:
+      - any-glob-to-any-file: "engine/**"
+"area: forms":
+  - changed-files:
+      - any-glob-to-any-file: "forms/**"
+"area: styles":
+  - changed-files:
+      - any-glob-to-any-file: "styles/**"
+"area: templates":
+  - changed-files:
+      - any-glob-to-any-file: "templates/**"
+"area: workflows":
+  - changed-files:
+      - any-glob-to-any-file: "workflows/**"
+"area: docs":
+  - changed-files:
+      - any-glob-to-any-file: ["README*", "**/*.md", "Letter Works Desk"]
