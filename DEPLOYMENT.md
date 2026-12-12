@@ -2,12 +2,13 @@
 
 ## Current Status
 
-- **[Verified]** `ppc-evisit-engine`, in `privatepracticecenter/ppc-evisit-engine`, is the configured Git build source for the live Worker `prescriber-engine`, branch `main`, with auto-build and previews enabled.
+- **[Verified]** `ppc-evisit-engine`, in `privatepracticecenter/ppc-evisit-engine`, is connected as the Git build source for the live Worker `prescriber-engine`, branch `main`, with auto-build and previews enabled.
 - **[Verified]** `prescriber-engine` serves six production custom domains across six zones.
-- **[Unverified]** Whether the deployed code matches this repository. The latest deployment recorded in the available configuration came from Quick Editor on 2026-11-26, not Git.
+- **[Unverified]** Whether the deployed code matches this repository. The latest deployment is reported as coming from Quick Editor, not Git; the deployment timestamp differs between available configuration records and needs reconciliation.
 - **[Verified]** The repository currently contains no Wrangler configuration file.
 - **[Verified]** The configured deploy command is `npx wrangler deploy`.
 - **[Verified]** The pipeline therefore has no repository-provided Wrangler `name` or target configuration and is presumed non-functional until resolved.
+- **[Verified]** Five Workers are reported as Git-connected, but none has a recorded Git-sourced deployment; current maintenance is reported through API, dashboard, or Quick Editor.
 
 Keep existing Workers and bindings unchanged until this pipeline question is resolved.
 
@@ -22,15 +23,28 @@ Keep existing Workers and bindings unchanged until this pipeline question is res
 
 | Worker | Relationship |
 | --- | --- |
-| `prescriber-engine` | **[Verified]** Git build source is this repository. **[Verified]** Serves six production custom domains. No D1, KV, R2, Queue, or service bindings were discovered in its deployed configuration. |
-| `prescriberdesk` | **[Verified]** Separate live Worker; Git build source is `ppc-hub`. Holds a `desk-conversations` D1 binding; repository code references to that binding are not confirmed. |
-| `prescriber-works-desk` | **[Verified]** Separate live Worker; Git build source is `ppc-hub`. No discovered D1 binding; it calls `api.gatewayhook.com` over HTTP. |
-| `ppc-hub` | **[Verified]** Separate live Worker with D1, R2, Queue, and service bindings. Deployed from the API; no Git connection is configured. The repository named `ppc-hub` is not its verified source mapping. |
-| `ppc-evisit-engine` | **[Verified]** Configured Git source for `prescriber-engine`. **[Unverified]** Deployed code equivalence. |
+| `prescriber-engine` | **[Verified]** Git build connection points to this repository. **[Verified]** Serves six production custom domains. No D1, KV, R2, Queue, or service bindings were discovered in its deployed configuration. |
+| `prescriberdesk` | **[Verified]** Separate live Worker; Git build connection points to `ppc-hub`. Holds a `desk-conversations` D1 binding. **[Verified]** Created via API on 2026-12-10; that binding was in the API deploy payload, not inherited from a repository config. |
+| `prescriber-works-desk` | **[Verified]** Separate live Worker; Git build connection points to `ppc-hub`. No discovered D1 binding; it calls `api.gatewayhook.com` over HTTP. |
+| `ppc-hub` | **[Verified]** Separate live Worker with D1, R2, Queue, and service bindings. Deployed from the API; no Git connection is configured on this Worker. Its six custom domains and card routes are listed below. |
+| `ppc-evisit-engine` | **[Verified]** Configured Git connection for `prescriber-engine`. **[Unverified]** Deployed code equivalence. |
+
+### `ppc-hub` Production Entry Points
+
+The deployed Worker currently has six custom domains:
+
+- `card.privatepracticecenter.com`
+- `desk.centroprivado.com`
+- `desk.privatepracticecenter.com`
+- `directory.centroprivado.com`
+- `directory.privatepracticecenter.com`
+- `secure.privatepracticecenter.com`
+
+Discovered routes include `card.centroprivado.com/*` and `card.centroprivado.com/api/onboarding`. Route discovery was partial, so this is not a complete route inventory. These six domains are different from `prescriber-engine`'s six domains. This is deployed configuration, not observed traffic.
 
 ## Deployment Pipeline
 
-The configured build settings are:
+The configured build settings for `prescriber-engine` and both Workers connected to `ppc-hub` are reported as:
 
 - Build command: empty
 - Deploy command: `npx wrangler deploy`
@@ -42,7 +56,7 @@ The configured build settings are:
 - Trigger: push to `main`
 - Build branches: all commits on `main`
 
-This configuration has four important risks:
+This configuration has five important risks:
 
 1. **Missing Worker configuration**
 
@@ -67,7 +81,11 @@ This configuration has four important risks:
 
 4. **No Git deployment provenance**
 
-   The Quick Editor deployment was recorded after the current Git connection was configured, but no Git-sourced deployment has been recorded. Do not infer that repository state equals the live Worker state.
+   No Git-sourced deployment has been recorded for the five Git-connected Workers. Current Worker maintenance is reported through API, dashboard, or Quick Editor. Do not infer that repository state equals live Worker state.
+
+5. **Two Workers share one repository and deploy command**
+
+   `prescriberdesk` and `prescriber-works-desk` both connect to `privatepracticecenter/ppc-hub`, branch `main`, with the same `npx wrangler deploy` command. The repository contains only a README and no Wrangler configuration. Do not add a Wrangler config to `ppc-hub` until the intended source and target for each Worker are resolved: one shared `name` would direct both builds at the same Worker, potentially leaving the other Worker stale while reporting a successful build.
 
 ## Configuration Boundaries
 
@@ -83,13 +101,14 @@ The repository is a static HTML, JavaScript, Markdown, CSS, and Apps Script coll
 Do not change live bindings or the pipeline until the target and source are confirmed.
 
 1. Confirm that the repository state intended for `prescriber-engine` is deployable and corresponds to the live application.
-2. Add `wrangler.jsonc` or `wrangler.toml` with `"name": "prescriber-engine"` if this repository is intended to deploy that exact Worker.
-3. Decide whether a build command is needed. For static repository assets, an explicit empty build step and Wrangler asset configuration may be sufficient.
-4. Replace the preview command with a valid preview flow supported by the selected Wrangler version.
-5. Add path exclusions for documentation and non-runtime assets before enabling broad `main` deployments.
-6. Deploy or preview on a non-`main` branch or isolated target first.
-7. Declare only bindings and variables referenced by the actual deployed code.
-8. Confirm that the six production custom domains remain unchanged and continue resolving after a successful Git deploy.
+2. Resolve how `prescriberdesk` and `prescriber-works-desk` should map to source repositories and distinct Worker names.
+3. Add Wrangler configuration only to a repository with an explicitly chosen Worker target; do not add one to `ppc-hub` while both connected pipelines share the same command.
+4. Decide whether a build command is needed. For static repository assets, an explicit empty build step and Wrangler asset configuration may be sufficient.
+5. Replace the preview command with a valid preview flow supported by the selected Wrangler version.
+6. Add path exclusions for documentation and non-runtime assets before enabling broad `main` deployments.
+7. Deploy or preview on a non-`main` branch or isolated target first.
+8. Declare only bindings and variables referenced by the actual deployed code.
+9. Confirm production domains remain unchanged after a successful Git deploy.
 
 Candidate deployment commands remain **[TBD]** until the Wrangler entry point, asset layout, and version are confirmed. Do not assume `npx wrangler deploy` is valid merely because it is configured.
 
@@ -120,3 +139,5 @@ Use one contract across the browser form, router, and Vault endpoint.
 - **[TBD]** Which build, lint, and test commands should the pipeline run?
 - **[TBD]** Which bindings and environment variables does the production deployment require?
 - **[TBD]** Which preview mechanism and Wrangler version are intended?
+- **[TBD]** What are the intended separate source repositories and Wrangler `name` values for `prescriberdesk` and `prescriber-works-desk`?
+- **[Unverified]** Why do available records report different timestamps for the last `prescriber-engine` deployment?
