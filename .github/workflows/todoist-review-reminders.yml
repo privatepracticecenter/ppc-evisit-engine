@@ -1,0 +1,62 @@
+name: Todoist review reminders
+
+on:
+  pull_request_target:
+    types: [review_requested]
+
+permissions: {}
+
+jobs:
+  create-reminder:
+    if: github.event.requested_reviewer != null && github.event.requested_reviewer.login == 'privatepracticecenter'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create a minimal Todoist reminder
+        env:
+          TODOIST_API_TOKEN: ${{ secrets.TODOIST_API_TOKEN }}
+          TODOIST_PROJECT_ID: "6j92HR3vRrpMcXRQ"
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          node --input-type=module <<'NODE'
+          const token = process.env.TODOIST_API_TOKEN;
+          const projectId = process.env.TODOIST_PROJECT_ID;
+          const number = process.env.PR_NUMBER;
+          const repository = process.env.REPOSITORY;
+          const url = process.env.PR_URL;
+          const marker = `github-review:${repository}#${number}`;
+
+          if (!token) throw new Error("Missing TODOIST_API_TOKEN repository secret.");
+
+          const headers = {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          };
+          const tasksUrl = new URL("https://api.todoist.com/rest/v2/tasks");
+          tasksUrl.searchParams.set("project_id", projectId);
+
+          const existingResponse = await fetch(tasksUrl, { headers });
+          if (!existingResponse.ok) {
+            throw new Error(`Todoist task lookup failed with HTTP ${existingResponse.status}.`);
+          }
+          const existingTasks = await existingResponse.json();
+          if (existingTasks.some((task) => task.description?.includes(marker))) {
+            console.log("An open reminder for this pull request already exists.");
+            process.exit(0);
+          }
+
+          const createResponse = await fetch("https://api.todoist.com/rest/v2/tasks", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              content: `Review GitHub PR #${number} in ${repository}`,
+              description: `Open the pull request in GitHub: ${url}\nReference: ${marker}`,
+              project_id: projectId,
+            }),
+          });
+          if (!createResponse.ok) {
+            throw new Error(`Todoist task creation failed with HTTP ${createResponse.status}.`);
+          }
+          console.log(`Created a Todoist reminder for ${marker}.`);
+          NODE
